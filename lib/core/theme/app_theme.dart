@@ -1,4 +1,5 @@
 import 'package:autoclickmobileapp/core/theme/colors.dart';
+import 'package:autoclickmobileapp/core/theme/dimensions.dart';
 import 'package:flutter/material.dart';
 
 class AppTheme {
@@ -17,12 +18,29 @@ class AppTheme {
         foregroundColor: AppColors.textPrimary,
         elevation: 0,
       ),
-      cardTheme: const CardTheme(
+      cardTheme: const CardThemeData(
         color: AppColors.surface,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(16)),
+          borderRadius: BorderRadius.all(Radius.circular(AppDimensions.cardRadius)),
         ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: AppColors.backgroundElevated,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: AppColors.divider),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: AppColors.divider),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: AppColors.primaryStrong, width: 1.5),
+        ),
+        labelStyle: const TextStyle(color: AppColors.textSecondary),
       ),
       dividerColor: AppColors.divider,
       textTheme: const TextTheme(
