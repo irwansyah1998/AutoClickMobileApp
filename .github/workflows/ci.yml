@@ -2,7 +2,7 @@ name: Flutter CI
 
 on:
   push:
-    branches: [production, beta, main]
+    branches: [production, beta, main, 'feat/**']
   pull_request:
     branches: [production, beta, main]
 
@@ -28,18 +28,18 @@ jobs:
       - name: Run unit and widget tests
         run: flutter test
 
-  android-debug-build:
+  android-apk-build:
     runs-on: ubuntu-latest
     needs: analyze-and-test
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Java 17
+      - name: Setup Java 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -50,5 +50,11 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Build Android debug APK (verifies Kotlin & Gradle)
-        run: flutter build apk --debug
+      - name: Build Android release APK
+        run: flutter build apk --release
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: autoclick-mobile-app-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
