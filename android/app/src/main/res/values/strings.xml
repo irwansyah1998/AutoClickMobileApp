@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_service_label">Auto Clicker Tap Service</string>
+    <string name="accessibility_service_description">Dispatches user-configured tap gestures at chosen screen coordinates. Does not read screen text, passwords, or window content.</string>
+</resources>

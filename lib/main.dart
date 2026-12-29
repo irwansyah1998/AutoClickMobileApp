@@ -1,4 +1,6 @@
+import 'package:autoclickmobileapp/core/constants/app_constants.dart';
 import 'package:autoclickmobileapp/core/theme/app_theme.dart';
+import 'package:autoclickmobileapp/features/clicker/presentation/clicker_view_model.dart';
 import 'package:autoclickmobileapp/features/clicker/presentation/home_page.dart';
 import 'package:flutter/material.dart';
 
@@ -7,14 +9,17 @@ void main() {
 }
 
 class AutoClickApp extends StatelessWidget {
-  const AutoClickApp({super.key});
+  final ClickerViewModel? viewModel;
+
+  const AutoClickApp({super.key, this.viewModel});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Auto Clicker',
+      title: AppConstants.appName,
+      debugShowCheckedModeBanner: false,
       theme: AppTheme.dark,
-      home: const HomePage(),
+      home: HomePage(viewModel: viewModel),
     );
   }
 }
