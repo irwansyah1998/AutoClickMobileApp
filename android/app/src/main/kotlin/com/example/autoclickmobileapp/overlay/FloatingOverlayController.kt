@@ -13,6 +13,7 @@ import android.provider.Settings
 import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
@@ -38,16 +39,17 @@ class FloatingOverlayController private constructor(
 ) {
     companion object {
         private const val TAG = "FloatingOverlay"
-        private const val COLOR_SURFACE = 0xEE1A1F2B.toInt()
-        private const val COLOR_BORDER = 0xFF334155.toInt()
+        private const val COLOR_SURFACE = 0xF0151C2C.toInt()
+        private const val COLOR_BORDER = 0xFF2A3548.toInt()
         private const val COLOR_PRIMARY = 0xFF38BDF8.toInt()
         private const val COLOR_SUCCESS = 0xFF34D399.toInt()
         private const val COLOR_WARNING = 0xFFFBBF24.toInt()
         private const val COLOR_ERROR = 0xFFF87171.toInt()
-        private const val COLOR_TEXT = 0xFFE5E7EB.toInt()
-        private const val COLOR_MUTED = 0xFF9CA3AF.toInt()
-        private const val MARKER_SIZE_DP = 28
+        private const val COLOR_TEXT = 0xFFF1F5F9.toInt()
+        private const val COLOR_MUTED = 0xFF94A3B8.toInt()
+        private const val MARKER_SIZE_DP = 32
         private const val PICKER_RETICLE_DP = 56
+        private const val DOCK_BUTTON_SIZE_DP = 36
         private const val MAX_QUEUED_PICKED_POINTS = 20
 
         @Volatile
@@ -631,6 +633,7 @@ class FloatingOverlayController private constructor(
         playPauseButtonView?.text = playLabel
     }
 
+    @SuppressLint("ClickableViewAccessibility")
     private fun buildActionButton(
         symbol: String,
         tintColor: Int,
@@ -642,7 +645,7 @@ class FloatingOverlayController private constructor(
             setTextColor(tintColor)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             typeface = Typeface.DEFAULT_BOLD
-            val size = dp(34)
+            val size = dp(DOCK_BUTTON_SIZE_DP)
             layoutParams = LinearLayout.LayoutParams(size, size).apply {
                 marginStart = dp(4)
             }
@@ -650,7 +653,21 @@ class FloatingOverlayController private constructor(
                 shape = GradientDrawable.OVAL
                 setColor(0x26FFFFFF)
             }
-            setOnClickListener { onClick() }
+            setOnTouchListener { v, event ->
+                when (event.action) {
+                    MotionEvent.ACTION_DOWN -> {
+                        v.animate().scaleX(0.92f).scaleY(0.92f).setDuration(90L).start()
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        v.animate().scaleX(1.0f).scaleY(1.0f).setDuration(110L).start()
+                    }
+                }
+                false
+            }
+            setOnClickListener { v ->
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                onClick()
+            }
         }
     }
 

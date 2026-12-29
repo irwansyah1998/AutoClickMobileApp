@@ -5,11 +5,13 @@ import 'package:autoclickmobileapp/core/theme/colors.dart';
 import 'package:autoclickmobileapp/core/theme/dimensions.dart';
 import 'package:autoclickmobileapp/core/theme/typography.dart';
 import 'package:autoclickmobileapp/core/utils/validators.dart';
+import 'package:autoclickmobileapp/core/widgets/tactile_widgets.dart';
 import 'package:autoclickmobileapp/data/models/click_configuration.dart';
 import 'package:autoclickmobileapp/data/models/click_point.dart';
 import 'package:autoclickmobileapp/features/clicker/domain/clicker_status.dart';
 import 'package:autoclickmobileapp/features/clicker/presentation/clicker_view_model.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 class HomePage extends StatefulWidget {
   final ClickerViewModel? viewModel;
@@ -49,19 +51,25 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  Color _statusColor(ClickerStatus status) {
+  SemanticTone _statusTone(ClickerStatus status) {
     switch (status) {
       case ClickerStatus.idle:
-        return AppColors.primary;
+        return AppColors.primaryTone;
       case ClickerStatus.running:
-        return AppColors.success;
+        return AppColors.successTone;
       case ClickerStatus.paused:
-        return AppColors.warning;
+        return AppColors.warningTone;
       case ClickerStatus.stopped:
-        return AppColors.textSecondary;
+        return AppColors.neutralTone;
       case ClickerStatus.error:
-        return AppColors.error;
+        return AppColors.errorTone;
     }
+  }
+
+  SemanticTone _overlayTone() {
+    if (_viewModel.pickerActive) return AppColors.warningTone;
+    if (_viewModel.overlayVisible) return AppColors.successTone;
+    return AppColors.neutralTone;
   }
 
   Future<void> _showEditConfigDialog() async {
@@ -83,10 +91,18 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          backgroundColor: AppColors.surface,
-          title: const Text('Reset Configuration?'),
-          content: const Text(
+          backgroundColor: AppColors.surfaceElevated,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadii.lg),
+            side: const BorderSide(color: AppColors.border),
+          ),
+          title: Text(
+            'Reset Configuration?',
+            style: AppTypography.heading.copyWith(color: AppColors.textPrimary),
+          ),
+          content: Text(
             'This replaces your current timing, loop settings, and all saved click points with defaults.',
+            style: AppTypography.body.copyWith(color: AppColors.textSecondary),
           ),
           actions: [
             TextButton(
@@ -95,8 +111,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             ),
             FilledButton(
               key: const Key('confirm_reset_button'),
-              style: FilledButton.styleFrom(backgroundColor: AppColors.error),
-              onPressed: () => Navigator.of(dialogContext).pop(true),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.error,
+                foregroundColor: AppColors.onPrimary,
+              ),
+              onPressed: () {
+                HapticFeedback.mediumImpact();
+                Navigator.of(dialogContext).pop(true);
+              },
               child: const Text('Reset'),
             ),
           ],
@@ -110,143 +132,240 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final motionDuration = reduceMotion ? AppMotion.instant : AppMotion.normal;
+
     return AnimatedBuilder(
       animation: _viewModel,
       builder: (context, _) {
-        final statusColor = _statusColor(_viewModel.status);
-        final primaryButtonLabel = _viewModel.isPaused ? 'RESUME' : 'START';
-
         return Scaffold(
+          backgroundColor: AppColors.canvas,
           body: SafeArea(
+            bottom: false,
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(AppDimensions.paddingLarge),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.md,
+                AppSpacing.md,
+                AppSpacing.md,
+                AppSpacing.lg,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          AppConstants.appName,
-                          style: AppTypography.title.copyWith(color: AppColors.textPrimary),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Container(
-                        key: const Key('status_badge'),
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: statusColor.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.circle, size: 8, color: statusColor),
-                            const SizedBox(width: 6),
-                            Text(
-                              _viewModel.statusLabel(),
-                              style: AppTypography.caption.copyWith(color: statusColor),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
+                  _buildHeader(),
                   if (_viewModel.errorMessage != null) ...[
-                    const SizedBox(height: 12),
+                    const SizedBox(height: AppSpacing.sm),
                     _buildBanner(
                       key: const Key('error_banner'),
-                      color: AppColors.error,
-                      icon: Icons.error_outline,
+                      tone: AppColors.errorTone,
+                      icon: Icons.error_outline_rounded,
                       message: _viewModel.errorMessage!,
                       onDismiss: _viewModel.clearError,
                     ),
                   ],
                   if (_viewModel.infoMessage != null) ...[
-                    const SizedBox(height: 12),
+                    const SizedBox(height: AppSpacing.sm),
                     _buildBanner(
                       key: const Key('info_banner'),
-                      color: AppColors.primary,
-                      icon: Icons.info_outline,
+                      tone: AppColors.infoTone,
+                      icon: Icons.info_outline_rounded,
                       message: _viewModel.infoMessage!,
                       onDismiss: _viewModel.clearInfo,
                     ),
                   ],
                   if (_viewModel.isUltraFastInterval) ...[
-                    const SizedBox(height: 12),
+                    const SizedBox(height: AppSpacing.sm),
                     _buildBanner(
                       key: const Key('fast_interval_warning'),
-                      color: AppColors.warning,
+                      tone: AppColors.warningTone,
                       icon: Icons.warning_amber_rounded,
                       message:
                           'Interval below ${AppConstants.recommendedMinIntervalMs} ms may make touch controls harder to interrupt. Native dispatch clamps cadence safely.',
                     ),
                   ],
-                  const SizedBox(height: 16),
-                  _buildPermissionsCard(),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: AppSpacing.md),
+                  _buildHeroMetricCard(motionDuration),
+                  const SizedBox(height: AppSpacing.md),
                   _buildFloatingOverlayCard(),
-                  const SizedBox(height: 16),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 56,
-                    child: FilledButton(
-                      key: const Key('primary_action_button'),
-                      onPressed: (_viewModel.isRunning || _viewModel.isBusy)
-                          ? null
-                          : () => unawaited(_viewModel.start()),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.primaryStrong,
-                        foregroundColor: AppColors.background,
-                      ),
-                      child: Text(primaryButtonLabel),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          key: const Key('pause_button'),
-                          onPressed: (_viewModel.isRunning && !_viewModel.isBusy)
-                              ? () => unawaited(_viewModel.pause())
-                              : null,
-                          child: const Text('PAUSE'),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: OutlinedButton(
-                          key: const Key('stop_button'),
-                          onPressed: (_viewModel.isSessionActive && !_viewModel.isBusy)
-                              ? () => unawaited(_viewModel.stop())
-                              : null,
-                          child: const Text('STOP'),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  _buildMetricCard(),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: AppSpacing.md),
+                  _buildPermissionsCard(),
+                  const SizedBox(height: AppSpacing.md),
                   _buildConfigPanel(),
-                  const SizedBox(height: 16),
-                  _buildPointsPanel(),
+                  const SizedBox(height: AppSpacing.md),
+                  _buildPointsPanel(motionDuration),
                 ],
               ),
             ),
           ),
+          bottomNavigationBar: _buildThumbZoneDock(motionDuration),
         );
       },
     );
   }
 
+  Widget _buildHeader() {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                AppConstants.appName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTypography.title.copyWith(color: AppColors.textPrimary),
+              ),
+              const SizedBox(height: AppSpacing.xxs),
+              Text(
+                'Android Gesture Automation',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTypography.caption.copyWith(color: AppColors.textSecondary),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: AppSpacing.xs),
+        SemanticStatusPill(
+          key: const Key('status_badge'),
+          tone: _statusTone(_viewModel.status),
+          label: _viewModel.statusLabel(),
+          pulsing: _viewModel.isRunning,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildThumbZoneDock(Duration motionDuration) {
+    final primaryLabel = _viewModel.isPaused ? 'RESUME' : 'START';
+    final primaryIcon = _viewModel.isPaused
+        ? Icons.play_circle_outline_rounded
+        : Icons.play_arrow_rounded;
+    final canPrimary = !_viewModel.isRunning && !_viewModel.isBusy;
+    final canPause = _viewModel.isRunning && !_viewModel.isBusy;
+    final canStop = _viewModel.isSessionActive && !_viewModel.isBusy;
+
+    return Container(
+      key: const Key('thumb_zone_dock'),
+      decoration: const BoxDecoration(
+        color: AppColors.surfaceElevated,
+        border: Border(top: BorderSide(color: AppColors.border)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            AppSpacing.sm,
+            AppSpacing.md,
+            AppSpacing.md,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TactilePress(
+                enabled: canPrimary,
+                heavyHaptic: true,
+                child: SizedBox(
+                  width: double.infinity,
+                  height: AppTouchTargets.primaryButtonHeight,
+                  child: FilledButton.icon(
+                    key: const Key('primary_action_button'),
+                    onPressed: canPrimary ? () => unawaited(_viewModel.start()) : null,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.primaryStrong,
+                      foregroundColor: AppColors.onPrimary,
+                      disabledBackgroundColor: AppColors.surfaceSubtle,
+                      disabledForegroundColor: AppColors.textMuted,
+                    ),
+                    icon: Icon(primaryIcon, size: 22),
+                    label: AnimatedSwitcher(
+                      duration: motionDuration,
+                      child: Text(
+                        primaryLabel,
+                        key: ValueKey<String>(primaryLabel),
+                        style: AppTypography.label.copyWith(
+                          fontSize: 15,
+                          letterSpacing: 0.6,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Row(
+                children: [
+                  Expanded(
+                    child: TactilePress(
+                      enabled: canPause,
+                      child: SizedBox(
+                        height: AppTouchTargets.secondaryButtonHeight,
+                        child: OutlinedButton.icon(
+                          key: const Key('pause_button'),
+                          onPressed: canPause ? () => unawaited(_viewModel.pause()) : null,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor:
+                                canPause ? AppColors.warning : AppColors.textMuted,
+                            backgroundColor:
+                                canPause ? AppColors.warningSurface : Colors.transparent,
+                            side: BorderSide(
+                              color: canPause ? AppColors.warningBorder : AppColors.border,
+                            ),
+                          ),
+                          icon: const Icon(Icons.pause_rounded, size: 18),
+                          label: const Text(
+                            'PAUSE',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: TactilePress(
+                      enabled: canStop,
+                      heavyHaptic: true,
+                      child: SizedBox(
+                        height: AppTouchTargets.secondaryButtonHeight,
+                        child: OutlinedButton.icon(
+                          key: const Key('stop_button'),
+                          onPressed: canStop ? () => unawaited(_viewModel.stop()) : null,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor:
+                                canStop ? AppColors.error : AppColors.textMuted,
+                            backgroundColor:
+                                canStop ? AppColors.errorSurface : Colors.transparent,
+                            side: BorderSide(
+                              color: canStop ? AppColors.errorBorder : AppColors.border,
+                            ),
+                          ),
+                          icon: const Icon(Icons.stop_rounded, size: 18),
+                          label: const Text(
+                            'STOP',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildBanner({
     required Key key,
-    required Color color,
+    required SemanticTone tone,
     required IconData icon,
     required String message,
     VoidCallback? onDismiss,
@@ -254,17 +373,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     return Container(
       key: key,
       width: double.infinity,
-      padding: const EdgeInsets.all(AppDimensions.paddingMedium),
+      padding: const EdgeInsets.all(AppSpacing.sm),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withValues(alpha: 0.4)),
+        color: tone.surface,
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        border: Border.all(color: tone.border),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: color, size: 18),
-          const SizedBox(width: 8),
+          Icon(icon, color: tone.foreground, size: 18),
+          const SizedBox(width: AppSpacing.xs),
           Expanded(
             child: Text(
               message,
@@ -274,8 +393,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           if (onDismiss != null)
             IconButton(
               padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(),
-              icon: const Icon(Icons.close, size: 16, color: AppColors.textSecondary),
+              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.close_rounded, size: 16, color: AppColors.textSecondary),
               tooltip: 'Dismiss',
               onPressed: onDismiss,
             ),
@@ -284,228 +404,63 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
-  Widget _buildPermissionsCard() {
+  Widget _surfaceCard({required Widget child}) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(AppDimensions.paddingLarge),
+      padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
+        borderRadius: BorderRadius.circular(AppRadii.lg),
+        border: Border.all(color: AppColors.border),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Text(
-                  'Android Permissions',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.heading.copyWith(color: AppColors.textPrimary),
-                ),
-              ),
-              IconButton(
-                key: const Key('refresh_permissions_button'),
-                tooltip: 'Refresh permissions',
-                icon: const Icon(Icons.refresh, color: AppColors.textSecondary),
-                onPressed: () => unawaited(_viewModel.refreshPermissions()),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          _permissionRow(
-            label: 'Accessibility Service',
-            granted: _viewModel.accessibilityGranted,
-            requiredBadge: true,
-            actionKey: const Key('enable_accessibility_button'),
-            onAction: () => unawaited(_viewModel.openAccessibilitySettings()),
-          ),
-          const Divider(color: AppColors.divider, height: 20),
-          _permissionRow(
-            label: 'Display Over Apps',
-            granted: _viewModel.overlayGranted,
-            requiredBadge: false,
-            ungrantedLabel: 'Required for Floating',
-            actionKey: const Key('enable_overlay_button'),
-            onAction: () => unawaited(_viewModel.openOverlaySettings()),
-          ),
-        ],
-      ),
+      child: child,
     );
   }
 
-  Widget _buildFloatingOverlayCard() {
-    final badgeColor = _viewModel.pickerActive
-        ? AppColors.warning
-        : (_viewModel.overlayVisible ? AppColors.success : AppColors.textSecondary);
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(AppDimensions.paddingLarge),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Text(
-                  'Floating Overlay',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.heading.copyWith(color: AppColors.textPrimary),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                key: const Key('overlay_status_badge'),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: badgeColor.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  _viewModel.overlayStatusLabel(),
-                  style: AppTypography.caption.copyWith(color: badgeColor),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Float a draggable Play/Pause/Stop dock, numbered touch-through target markers, and a crosshair coordinate picker over any app.',
-            style: AppTypography.caption.copyWith(color: AppColors.textSecondary),
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton.tonal(
-                  key: const Key('toggle_overlay_button'),
-                  onPressed: _viewModel.isBusy
-                      ? null
-                      : () => unawaited(_viewModel.toggleOverlay()),
-                  child: Text(
-                    _viewModel.overlayVisible ? 'Hide Floating Bar' : 'Show Floating Bar',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: OutlinedButton(
-                  key: const Key('pick_point_button'),
-                  onPressed: (_viewModel.isBusy || _viewModel.isSessionActive)
-                      ? null
-                      : () => unawaited(
-                            _viewModel.pickerActive
-                                ? _viewModel.cancelPointPicker()
-                                : _viewModel.startPointPicker(),
-                          ),
-                  child: Text(
-                    _viewModel.pickerActive ? 'Cancel Picker' : 'Pick Point',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _permissionRow({
-    required String label,
-    required bool granted,
-    required bool requiredBadge,
-    String? ungrantedLabel,
-    required Key actionKey,
-    required VoidCallback onAction,
-  }) {
-    final badgeColor = granted
-        ? AppColors.success
-        : (requiredBadge ? AppColors.error : AppColors.warning);
-    final statusText = granted
-        ? 'Granted'
-        : (ungrantedLabel ?? (requiredBadge ? 'Required' : 'Optional'));
-
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label, style: AppTypography.body.copyWith(color: AppColors.textPrimary)),
-              const SizedBox(height: 2),
-              Text(statusText, style: AppTypography.caption.copyWith(color: badgeColor)),
-            ],
-          ),
-        ),
-        TextButton(
-          key: actionKey,
-          onPressed: onAction,
-          child: Text(granted ? 'Settings' : 'Enable'),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildMetricCard() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(AppDimensions.paddingLarge),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
-      ),
+  Widget _buildHeroMetricCard(Duration motionDuration) {
+    return _surfaceCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
               Expanded(
-                child: _metricItem(
-                  'Clicks',
-                  '${_viewModel.clickCount}',
+                child: _heroMetricItem(
+                  title: 'Clicks',
+                  value: '${_viewModel.clickCount}',
                   valueKey: const Key('clicks_metric'),
+                  motionDuration: motionDuration,
+                  valueColor: _viewModel.isRunning
+                      ? AppColors.success
+                      : AppColors.textPrimary,
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: AppSpacing.sm),
               Expanded(
-                child: _metricItem(
-                  'Elapsed',
-                  _viewModel.formatElapsed(),
+                child: _heroMetricItem(
+                  title: 'Elapsed',
+                  value: _viewModel.formatElapsed(),
                   valueKey: const Key('elapsed_metric'),
+                  motionDuration: motionDuration,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
-          const Divider(color: AppColors.divider),
-          const SizedBox(height: 12),
+          const Divider(color: AppColors.divider, height: AppSpacing.lg),
           Row(
             children: [
               Expanded(
-                child: _metricItem(
-                  'Current Point',
-                  _viewModel.currentPointDisplay(),
+                child: _secondaryMetricItem(
+                  title: 'Current Point',
+                  value: _viewModel.currentPointDisplay(),
                   valueColor: AppColors.primary,
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: AppSpacing.sm),
               Expanded(
-                child: _metricItem(
-                  'Loops',
-                  _viewModel.loopProgressDisplay(),
+                child: _secondaryMetricItem(
+                  title: 'Loops',
+                  value: _viewModel.loopProgressDisplay(),
                 ),
               ),
             ],
@@ -515,9 +470,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
-  Widget _metricItem(
-    String title,
-    String value, {
+  Widget _heroMetricItem({
+    required String title,
+    required String value,
+    required Duration motionDuration,
     Color valueColor = AppColors.textPrimary,
     Key? valueKey,
   }) {
@@ -530,13 +486,234 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           overflow: TextOverflow.ellipsis,
           style: AppTypography.caption.copyWith(color: AppColors.textSecondary),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: AppSpacing.xxs),
+        AnimatedSwitcher(
+          duration: motionDuration,
+          child: Text(
+            value,
+            key: valueKey ?? ValueKey<String>('$title:$value'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTypography.metric.copyWith(color: valueColor),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _secondaryMetricItem({
+    required String title,
+    required String value,
+    Color valueColor = AppColors.textPrimary,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
         Text(
-          value,
-          key: valueKey,
+          title,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: AppTypography.heading.copyWith(color: valueColor),
+          style: AppTypography.caption.copyWith(color: AppColors.textSecondary),
+        ),
+        const SizedBox(height: AppSpacing.xxs),
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppTypography.subheading.copyWith(
+            color: valueColor,
+            fontFeatures: AppTypography.metric.fontFeatures,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFloatingOverlayCard() {
+    final canPick = !_viewModel.isBusy && !_viewModel.isSessionActive;
+    final canToggle = !_viewModel.isBusy;
+
+    return _surfaceCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Floating Overlay',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.heading.copyWith(color: AppColors.textPrimary),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              SemanticStatusPill(
+                key: const Key('overlay_status_badge'),
+                tone: _overlayTone(),
+                label: _viewModel.overlayStatusLabel(),
+                icon: _viewModel.pickerActive
+                    ? Icons.my_location_rounded
+                    : (_viewModel.overlayVisible
+                        ? Icons.layers_rounded
+                        : Icons.layers_clear_outlined),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Float a draggable Play/Pause/Stop dock, touch-through target markers, and crosshair picker over any app.',
+            style: AppTypography.caption.copyWith(color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Row(
+            children: [
+              Expanded(
+                child: TactilePress(
+                  enabled: canToggle,
+                  child: FilledButton.tonal(
+                    key: const Key('toggle_overlay_button'),
+                    onPressed: canToggle ? () => unawaited(_viewModel.toggleOverlay()) : null,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: _viewModel.overlayVisible
+                          ? AppColors.successSurface
+                          : AppColors.primarySurface,
+                      foregroundColor: _viewModel.overlayVisible
+                          ? AppColors.success
+                          : AppColors.primary,
+                    ),
+                    child: Text(
+                      _viewModel.overlayVisible ? 'Hide Floating Bar' : 'Show Floating Bar',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: TactilePress(
+                  enabled: canPick,
+                  child: OutlinedButton(
+                    key: const Key('pick_point_button'),
+                    onPressed: canPick
+                        ? () => unawaited(
+                              _viewModel.pickerActive
+                                  ? _viewModel.cancelPointPicker()
+                                  : _viewModel.startPointPicker(),
+                            )
+                        : null,
+                    child: Text(
+                      _viewModel.pickerActive ? 'Cancel Picker' : 'Pick Point',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPermissionsCard() {
+    return _surfaceCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Android Permissions',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.heading.copyWith(color: AppColors.textPrimary),
+                ),
+              ),
+              IconButton(
+                key: const Key('refresh_permissions_button'),
+                tooltip: 'Refresh permissions',
+                icon: const Icon(Icons.refresh_rounded, color: AppColors.textSecondary),
+                onPressed: () {
+                  HapticFeedback.selectionClick();
+                  unawaited(_viewModel.syncWithNative());
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          _permissionRow(
+            label: 'Accessibility Service',
+            granted: _viewModel.accessibilityGranted,
+            ungrantedTone: AppColors.errorTone,
+            ungrantedLabel: 'Required',
+            actionKey: const Key('enable_accessibility_button'),
+            onAction: () => unawaited(_viewModel.openAccessibilitySettings()),
+          ),
+          const Divider(color: AppColors.divider, height: AppSpacing.md),
+          _permissionRow(
+            label: 'Display Over Apps',
+            granted: _viewModel.overlayGranted,
+            ungrantedTone: AppColors.warningTone,
+            ungrantedLabel: 'Required for Floating',
+            actionKey: const Key('enable_overlay_button'),
+            onAction: () => unawaited(_viewModel.openOverlaySettings()),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _permissionRow({
+    required String label,
+    required bool granted,
+    required SemanticTone ungrantedTone,
+    required String ungrantedLabel,
+    required Key actionKey,
+    required VoidCallback onAction,
+  }) {
+    final tone = granted ? AppColors.successTone : ungrantedTone;
+    final statusIcon = granted
+        ? Icons.check_circle_outline_rounded
+        : Icons.error_outline_rounded;
+    final statusText = granted ? 'Granted' : ungrantedLabel;
+
+    return Row(
+      children: [
+        Icon(statusIcon, size: 18, color: tone.foreground),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTypography.body.copyWith(color: AppColors.textPrimary),
+              ),
+              const SizedBox(height: AppSpacing.xxs),
+              Text(
+                statusText,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTypography.caption.copyWith(color: tone.foreground),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: AppSpacing.xs),
+        TextButton(
+          key: actionKey,
+          style: TextButton.styleFrom(
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+          ),
+          onPressed: onAction,
+          child: Text(granted ? 'Settings' : 'Enable'),
         ),
       ],
     );
@@ -544,18 +721,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   Widget _buildConfigPanel() {
     final config = _viewModel.configuration;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(AppDimensions.paddingLarge),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
-      ),
+    return _surfaceCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Expanded(
                 child: Text(
@@ -572,7 +742,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     key: const Key('reset_config_button'),
                     style: TextButton.styleFrom(
                       visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
                     ),
                     onPressed: _viewModel.isSessionActive ? null : _confirmResetDefaults,
                     child: const Text('Reset'),
@@ -581,7 +751,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     key: const Key('edit_config_button'),
                     style: TextButton.styleFrom(
                       visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
                     ),
                     onPressed: _viewModel.isSessionActive ? null : _showEditConfigDialog,
                     child: const Text('Edit'),
@@ -592,16 +762,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           ),
           if (_viewModel.isSessionActive)
             Padding(
-              padding: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.only(bottom: AppSpacing.xs),
               child: Text(
                 'Stop session to edit timing or click points.',
                 style: AppTypography.caption.copyWith(color: AppColors.textSecondary),
               ),
             ),
-          _infoRow('Click Interval', '${config.intervalMs} ms'),
-          _infoRow('Point Delay', '${config.pointDelayMs} ms'),
+          _infoRow('Click Interval', '${config.intervalMs} ms', mono: true),
+          _infoRow('Point Delay', '${config.pointDelayMs} ms', mono: true),
           _infoRow('Delay Mode', config.useCustomDelay ? 'Per-Point Custom' : 'Uniform'),
-          _infoRow('Loop', config.infiniteLoop ? 'Unlimited' : '${config.loopCount}'),
+          _infoRow(
+            'Loop',
+            config.infiniteLoop ? 'Unlimited' : '${config.loopCount}',
+            mono: !config.infiniteLoop,
+          ),
           _infoRow(
             'Active Points',
             '${config.enabledPoints.length} enabled / ${config.points.length} total',
@@ -611,20 +785,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
-  Widget _buildPointsPanel() {
+  Widget _buildPointsPanel(Duration motionDuration) {
     final points = _viewModel.configuration.points;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(AppDimensions.paddingLarge),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(AppDimensions.cardRadius),
-      ),
+    return _surfaceCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Expanded(
                 child: Text(
@@ -638,86 +805,123 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 key: const Key('add_point_button'),
                 style: TextButton.styleFrom(
                   visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
                 ),
                 onPressed: _viewModel.isSessionActive ? null : () => _showPointDialog(),
-                icon: const Icon(Icons.add, size: 18),
+                icon: const Icon(Icons.add_rounded, size: 18),
                 label: const Text('Add Point'),
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.xs),
           for (var i = 0; i < points.length; i++) ...[
-            if (i > 0) const Divider(color: AppColors.divider, height: 16),
-            _pointRow(points[i], canDelete: points.length > 1),
+            if (i > 0) const Divider(color: AppColors.divider, height: AppSpacing.md),
+            _pointRow(
+              points[i],
+              orderNumber: i + 1,
+              canDelete: points.length > 1,
+              motionDuration: motionDuration,
+            ),
           ],
         ],
       ),
     );
   }
 
-  Widget _pointRow(ClickPoint point, {required bool canDelete}) {
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                point.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppTypography.body.copyWith(
-                  color: point.enabled ? AppColors.textPrimary : AppColors.textSecondary,
+  Widget _pointRow(
+    ClickPoint point, {
+    required int orderNumber,
+    required bool canDelete,
+    required Duration motionDuration,
+  }) {
+    final indexTone = point.enabled ? AppColors.primaryTone : AppColors.neutralTone;
+
+    return AnimatedOpacity(
+      duration: motionDuration,
+      opacity: point.enabled ? 1.0 : 0.6,
+      child: Row(
+        children: [
+          Container(
+            width: AppSpacing.lg,
+            height: AppSpacing.lg,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: indexTone.surface,
+              shape: BoxShape.circle,
+              border: Border.all(color: indexTone.border),
+            ),
+            child: Text(
+              '$orderNumber',
+              style: AppTypography.mono.copyWith(
+                color: indexTone.foreground,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  point.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.subheading.copyWith(color: AppColors.textPrimary),
                 ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                '(${point.x}, ${point.y}) · delay ${point.delayMs} ms',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppTypography.caption.copyWith(color: AppColors.textSecondary),
-              ),
-            ],
+                const SizedBox(height: AppSpacing.xxs),
+                Text(
+                  '(${point.x}, ${point.y}) · delay ${point.delayMs} ms',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.mono.copyWith(color: AppColors.textSecondary),
+                ),
+              ],
+            ),
           ),
-        ),
-        Switch(
-          value: point.enabled,
-          onChanged: _viewModel.isSessionActive
-              ? null
-              : (val) => unawaited(_viewModel.togglePoint(point.id, val)),
-        ),
-        IconButton(
-          visualDensity: VisualDensity.compact,
-          tooltip: 'Edit ${point.label}',
-          icon: const Icon(Icons.edit_outlined, size: 18, color: AppColors.textSecondary),
-          onPressed: _viewModel.isSessionActive
-              ? null
-              : () => _showPointDialog(existing: point),
-        ),
-        IconButton(
-          visualDensity: VisualDensity.compact,
-          tooltip: 'Delete ${point.label}',
-          icon: Icon(
-            Icons.delete_outline,
-            size: 18,
-            color: (canDelete && !_viewModel.isSessionActive)
-                ? AppColors.error
-                : AppColors.divider,
+          Switch(
+            value: point.enabled,
+            onChanged: _viewModel.isSessionActive
+                ? null
+                : (val) {
+                    HapticFeedback.selectionClick();
+                    unawaited(_viewModel.togglePoint(point.id, val));
+                  },
           ),
-          onPressed: (canDelete && !_viewModel.isSessionActive)
-              ? () => unawaited(_viewModel.removePoint(point.id))
-              : null,
-        ),
-      ],
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            tooltip: 'Edit ${point.label}',
+            icon: const Icon(Icons.edit_outlined, size: 18, color: AppColors.textSecondary),
+            onPressed: _viewModel.isSessionActive
+                ? null
+                : () => _showPointDialog(existing: point),
+          ),
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            tooltip: 'Delete ${point.label}',
+            icon: Icon(
+              Icons.delete_outline_rounded,
+              size: 18,
+              color: (canDelete && !_viewModel.isSessionActive)
+                  ? AppColors.error
+                  : AppColors.textMuted,
+            ),
+            onPressed: (canDelete && !_viewModel.isSessionActive)
+                ? () {
+                    HapticFeedback.lightImpact();
+                    unawaited(_viewModel.removePoint(point.id));
+                  }
+                : null,
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _infoRow(String label, String value) {
+  Widget _infoRow(String label, String value, {bool mono = false}) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Expanded(
             child: Text(
@@ -727,14 +931,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               style: AppTypography.body.copyWith(color: AppColors.textSecondary),
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: AppSpacing.xs),
           Flexible(
             child: Text(
               value,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.end,
-              style: AppTypography.body.copyWith(color: AppColors.textPrimary),
+              style: (mono ? AppTypography.mono : AppTypography.body).copyWith(
+                color: AppColors.textPrimary,
+                fontSize: 13,
+              ),
             ),
           ),
         ],
@@ -820,6 +1027,7 @@ class _EditConfigDialogState extends State<_EditConfigDialog> {
       loopCount: loops,
     );
     if (saved && mounted) {
+      HapticFeedback.lightImpact();
       Navigator.of(context).pop();
     }
   }
@@ -827,8 +1035,15 @@ class _EditConfigDialogState extends State<_EditConfigDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      backgroundColor: AppColors.surface,
-      title: const Text('Edit Configuration'),
+      backgroundColor: AppColors.surfaceElevated,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadii.lg),
+        side: const BorderSide(color: AppColors.border),
+      ),
+      title: Text(
+        'Edit Configuration',
+        style: AppTypography.heading.copyWith(color: AppColors.textPrimary),
+      ),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -843,7 +1058,7 @@ class _EditConfigDialogState extends State<_EditConfigDialog> {
                 helperText: '1 – 60000 ms (recommended >= 50 ms)',
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.sm),
             TextField(
               key: const Key('point_delay_field'),
               controller: _delayController,
@@ -853,7 +1068,7 @@ class _EditConfigDialogState extends State<_EditConfigDialog> {
                 helperText: '0 – 60000 ms',
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.sm),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Use Per-Point Delay'),
@@ -870,7 +1085,7 @@ class _EditConfigDialogState extends State<_EditConfigDialog> {
               }),
             ),
             if (_loopMode == LoopMode.finite) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: AppSpacing.xs),
               TextField(
                 key: const Key('loop_count_field'),
                 controller: _loopCountController,
@@ -882,7 +1097,7 @@ class _EditConfigDialogState extends State<_EditConfigDialog> {
               ),
             ],
             if (_validationError != null) ...[
-              const SizedBox(height: 10),
+              const SizedBox(height: AppSpacing.sm),
               Text(
                 _validationError!,
                 style: AppTypography.caption.copyWith(color: AppColors.error),
@@ -993,6 +1208,7 @@ class _EditPointDialogState extends State<_EditPointDialog> {
         : await widget.viewModel.updatePoint(existing.id, nextPoint);
 
     if (saved && mounted) {
+      HapticFeedback.lightImpact();
       Navigator.of(context).pop();
     }
   }
@@ -1001,8 +1217,15 @@ class _EditPointDialogState extends State<_EditPointDialog> {
   Widget build(BuildContext context) {
     final existing = widget.existing;
     return AlertDialog(
-      backgroundColor: AppColors.surface,
-      title: Text(existing == null ? 'Add Click Point' : 'Edit Click Point'),
+      backgroundColor: AppColors.surfaceElevated,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadii.lg),
+        side: const BorderSide(color: AppColors.border),
+      ),
+      title: Text(
+        existing == null ? 'Add Click Point' : 'Edit Click Point',
+        style: AppTypography.heading.copyWith(color: AppColors.textPrimary),
+      ),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1013,7 +1236,7 @@ class _EditPointDialogState extends State<_EditPointDialog> {
               controller: _labelController,
               decoration: const InputDecoration(labelText: 'Label'),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.sm),
             Row(
               children: [
                 Expanded(
@@ -1024,7 +1247,7 @@ class _EditPointDialogState extends State<_EditPointDialog> {
                     decoration: const InputDecoration(labelText: 'X (px)'),
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: TextField(
                     key: const Key('point_y_field'),
@@ -1035,7 +1258,7 @@ class _EditPointDialogState extends State<_EditPointDialog> {
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.sm),
             TextField(
               key: const Key('point_item_delay_field'),
               controller: _delayController,
@@ -1045,7 +1268,7 @@ class _EditPointDialogState extends State<_EditPointDialog> {
                 helperText: '0 – 60000 ms',
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.xs),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Enabled'),
@@ -1053,7 +1276,7 @@ class _EditPointDialogState extends State<_EditPointDialog> {
               onChanged: (val) => setState(() => _enabled = val),
             ),
             if (_validationError != null) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: AppSpacing.xs),
               Text(
                 _validationError!,
                 style: AppTypography.caption.copyWith(color: AppColors.error),
